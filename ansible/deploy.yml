@@ -1,0 +1,42 @@
+---
+- name: Deploy Nginx with Docker Compose
+  hosts: web
+  connection: local
+  become: true
+
+  vars:
+    project_dir: /opt/nginx-lab
+
+  tasks:
+    - name: Create project folder
+      ansible.builtin.file:
+        path: "{{ project_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy project files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../app/"
+        dest: "{{ project_dir }}/"
+        mode: "0644"
+        directory_mode: "0755"
+      register: files
+
+    - name: Start containers
+      ansible.builtin.command: docker compose up -d
+      args:
+        chdir: "{{ project_dir }}"
+      register: up
+      changed_when: >
+        'Created' in up.stderr or
+        'Started' in up.stderr or
+        'Recreated' in up.stderr
+
+    - name: Check the health endpoint
+      ansible.builtin.uri:
+        url: http://localhost:8081/health
+        status_code: 200
+      register: health
+      until: health.status == 200
+      retries: 10
+      delay: 3
